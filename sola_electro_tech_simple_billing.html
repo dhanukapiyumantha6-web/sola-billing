@@ -1,0 +1,1355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SOLA ELECTRO TECH - Billing & Quotation App</title>
+  <!-- Tailwind CSS for clean, mobile-first responsive UI -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- html2pdf.js for generating real A4 PDF files for WhatsApp sharing -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Hidden off-screen A4 sheet used purely for generating crisp single-page A4 PDFs */
+    #pdf-render-sandbox {
+      position: fixed;
+      left: -9999px;
+      top: 0;
+      width: 794px;
+      height: 1122px;
+      overflow: hidden;
+      background: #ffffff;
+      z-index: -1;
+    }
+
+    .a4-sheet {
+      box-sizing: border-box;
+      width: 794px;
+      height: 1122px;
+      max-height: 1122px;
+      overflow: hidden;
+      background: #ffffff;
+      padding: 30px 36px;
+      color: #111827;
+    }
+
+    /* Responsive scaled preview wrapper inside Step 5 on mobile/desktop screens */
+    #preview-viewport {
+      width: 100%;
+      overflow-x: auto;
+      display: flex;
+      justify-content: center;
+      padding: 8px 0;
+    }
+
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #pdf-render-sandbox,
+      #pdf-render-sandbox * {
+        visibility: visible;
+      }
+      #pdf-render-sandbox {
+        position: absolute;
+        left: 0;
+        top: 0;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col text-slate-800 select-none">
+
+  <!-- Top App Header -->
+  <header class="bg-[#1B5299] text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div>
+        <h1 class="text-lg sm:text-xl font-extrabold tracking-wide leading-tight">SOLA ELECTRO TECH</h1>
+        <p class="text-[11px] sm:text-xs text-blue-100">Auto A/C & Electrical Billing / Quotation</p>
+      </div>
+      <button onclick="confirmResetApp()" class="bg-blue-800/80 hover:bg-blue-900 active:scale-95 text-xs font-semibold px-3 py-2 rounded-xl border border-blue-400/30 transition">
+        New / Reset
+      </button>
+    </div>
+
+    <!-- 5-Step Progress Navigation Bar -->
+    <div class="bg-[#15417a] px-2 py-2 border-t border-blue-400/20">
+      <div class="max-w-2xl mx-auto grid grid-cols-5 gap-1 text-center" id="step-indicators">
+        <button onclick="goToStep(1)" data-step="1" class="step-tab py-1.5 px-1 rounded-lg text-[11px] sm:text-xs font-bold bg-white text-[#1B5299] transition">
+          1. විස්තර<br/><span class="font-normal text-[10px]">Details</span>
+        </button>
+        <button onclick="goToStep(2)" data-step="2" class="step-tab py-1.5 px-1 rounded-lg text-[11px] sm:text-xs font-semibold text-blue-100 hover:bg-blue-800/50 transition">
+          2. අලුත් බඩු<br/><span class="font-normal text-[10px]">Parts</span>
+        </button>
+        <button onclick="goToStep(3)" data-step="3" class="step-tab py-1.5 px-1 rounded-lg text-[11px] sm:text-xs font-semibold text-blue-100 hover:bg-blue-800/50 transition">
+          3. ද්‍රව්‍ය<br/><span class="font-normal text-[10px]">Gas/Oil</span>
+        </button>
+        <button onclick="goToStep(4)" data-step="4" class="step-tab py-1.5 px-1 rounded-lg text-[11px] sm:text-xs font-semibold text-blue-100 hover:bg-blue-800/50 transition">
+          4. සේවා<br/><span class="font-normal text-[10px]">Services</span>
+        </button>
+        <button onclick="goToStep(5)" data-step="5" class="step-tab py-1.5 px-1 rounded-lg text-[11px] sm:text-xs font-semibold text-blue-100 hover:bg-blue-800/50 transition">
+          5. බිල<br/><span class="font-normal text-[10px]">PDF/Share</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Wizard Container -->
+  <main class="flex-1 max-w-2xl w-full mx-auto px-3 sm:px-4 pt-4 pb-32">
+
+    <!-- STEP 1: Document Type & Customer Details -->
+    <section id="step-1" class="step-panel space-y-4">
+      <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200">
+        <h2 class="text-base sm:text-lg font-bold text-[#1B5299] mb-1">හදන්නේ කුමක්ද? (Select Document Type)</h2>
+        <p class="text-xs text-slate-500 mb-3">පළමුව ඇස්තමේන්තුවක් (Quotation) ද අවසන් බිලක් (Final Bill) ද යන්න තෝරන්න.</p>
+
+        <div class="grid grid-cols-2 gap-3">
+          <button type="button" id="btn-type-quotation" onclick="setDocType('quotation')" class="p-4 rounded-2xl border-2 border-[#1B5299] bg-blue-50 text-left transition active:scale-98">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-2xl">📋</span>
+              <span id="badge-quotation" class="w-5 h-5 rounded-full bg-[#1B5299] text-white text-xs flex items-center justify-center font-bold">✓</span>
+            </div>
+            <div class="font-extrabold text-sm sm:text-base text-[#1B5299]">Quotation / Estimate</div>
+            <div class="text-xs text-slate-600 font-medium">ඇස්තමේන්තුව</div>
+          </button>
+
+          <button type="button" id="btn-type-bill" onclick="setDocType('bill')" class="p-4 rounded-2xl border-2 border-slate-200 bg-white text-left transition active:scale-98">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-2xl">🧾</span>
+              <span id="badge-bill" class="w-5 h-5 rounded-full border border-slate-300 text-transparent text-xs flex items-center justify-center font-bold">✓</span>
+            </div>
+            <div class="font-extrabold text-sm sm:text-base text-slate-800">Final Bill / Memo</div>
+            <div class="text-xs text-slate-600 font-medium">අවසන් බිල්පත</div>
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 space-y-4">
+        <h2 class="text-base sm:text-lg font-bold text-[#1B5299]">පාරිභෝගික සහ වාහන විස්තර (Customer & Vehicle)</h2>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">පාරිභෝගිකයා / ආයතනය (Customer Name / Ms)</label>
+          <input type="text" id="input-customer" oninput="updateMeta()" placeholder="උදා: FARMS PRIDE (PVT) LTD" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-base font-semibold focus:outline-none focus:ring-2 focus:ring-[#1B5299]" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">වාහන අංකය (Vehicle No)</label>
+            <input type="text" id="input-vno" oninput="updateMeta()" placeholder="උදා: CPPJ-1731" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-base font-bold uppercase focus:outline-none focus:ring-2 focus:ring-[#1B5299]" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">දිනය (Date)</label>
+            <input type="date" id="input-date" onchange="updateMeta()" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-base font-semibold focus:outline-none focus:ring-2 focus:ring-[#1B5299]" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">බිල් / ඇස්තමේන්තු අංකය (Ref No)</label>
+            <input type="text" id="input-refno" oninput="updateMeta()" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#1B5299]" />
+          </div>
+          <div id="advance-box" class="hidden">
+            <label class="block text-xs font-bold text-slate-700 mb-1">අත්තිකාරම් මුදල (Advance Rs.) - Optional</label>
+            <input type="number" id="input-advance" oninput="updateMeta()" placeholder="0" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-base font-bold focus:outline-none focus:ring-2 focus:ring-[#1B5299]" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 2: New Parts Installed -->
+    <section id="step-2" class="step-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between mb-1">
+          <h2 class="text-base sm:text-lg font-bold text-[#1B5299]">අලුතින් දැමූ උපකරණ (New Parts)</h2>
+          <span class="text-xs font-semibold bg-blue-50 text-[#1B5299] px-2.5 py-1 rounded-full">Tap කර ගාණ දාන්න</span>
+        </div>
+        <p class="text-xs text-slate-500 mb-4">අවශ්‍ය උපකරණය touch කර එහි මිල (Rs.) ඇතුළත් කරන්න.</p>
+
+        <div id="grid-parts" class="grid grid-cols-2 gap-3"></div>
+
+        <button type="button" onclick="openCustomItemModal('parts')" class="mt-4 w-full py-3.5 px-4 rounded-xl border-2 border-dashed border-[#1B5299] text-[#1B5299] font-bold text-sm flex items-center justify-center gap-2 hover:bg-blue-50 active:scale-98 transition">
+          <span class="text-lg">+</span> වෙනත් අලුත් උපකරණයක් එකතු කරන්න (Add Custom Part)
+        </button>
+      </div>
+    </section>
+
+    <!-- STEP 3: Consumables & Materials -->
+    <section id="step-3" class="step-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between mb-1">
+          <h2 class="text-base sm:text-lg font-bold text-[#1B5299]">අපෙන් ගිය ද්‍රව්‍ය (Gas, Oil & Materials)</h2>
+          <span class="text-xs font-semibold bg-blue-50 text-[#1B5299] px-2.5 py-1 rounded-full">Tap කර ගාණ දාන්න</span>
+        </div>
+        <p class="text-xs text-slate-500 mb-4">භාවිතා කළ Gas, Oil, O-Rings ආදිය touch කර මිල ඇතුළත් කරන්න.</p>
+
+        <div id="grid-materials" class="grid grid-cols-2 gap-3"></div>
+
+        <button type="button" onclick="openCustomItemModal('materials')" class="mt-4 w-full py-3.5 px-4 rounded-xl border-2 border-dashed border-[#1B5299] text-[#1B5299] font-bold text-sm flex items-center justify-center gap-2 hover:bg-blue-50 active:scale-98 transition">
+          <span class="text-lg">+</span> වෙනත් ද්‍රව්‍යයක් එකතු කරන්න (Add Custom Material)
+        </button>
+      </div>
+    </section>
+
+    <!-- STEP 4: Services & Labor -->
+    <section id="step-4" class="step-panel hidden space-y-4">
+      <!-- Quick Bundle Service Card -->
+      <div class="bg-gradient-to-r from-[#1B5299] to-[#2567bd] text-white rounded-2xl p-4 shadow-sm">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <span class="inline-block bg-white/20 text-[11px] font-bold px-2.5 py-0.5 rounded-full mb-1">වඩාත් පහසු ක්‍රමය (Quick Bundle)</span>
+            <h3 class="font-extrabold text-base">සියලු සේවා එකට එකතු කර ගාණ දාන්න</h3>
+            <p class="text-xs text-blue-100 mt-0.5">Removal & Installation, N2 Pressure Test, Vacuuming, System Flushing එකම පේළියකට දාන්න.</p>
+          </div>
+        </div>
+        <button type="button" onclick="openBundleModal()" class="mt-3 w-full bg-white text-[#1B5299] font-extrabold text-sm py-3 px-4 rounded-xl shadow hover:bg-blue-50 active:scale-98 transition">
+          ⚡ සේවා කිහිපයක් එකට තෝරා ගාණ දාන්න (Bundle Services)
+        </button>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <h2 class="text-base sm:text-lg font-bold text-[#1B5299] mb-1">වෙන වෙනම සේවා (Individual Services)</h2>
+        <p class="text-xs text-slate-500 mb-4">අවශ්‍ය නම් එක් එක් සේවාව වෙනම touch කර මිල ඇතුළත් කරන්න.</p>
+
+        <div id="grid-services" class="grid grid-cols-2 gap-3"></div>
+
+        <button type="button" onclick="openCustomItemModal('services')" class="mt-4 w-full py-3.5 px-4 rounded-xl border-2 border-dashed border-[#1B5299] text-[#1B5299] font-bold text-sm flex items-center justify-center gap-2 hover:bg-blue-50 active:scale-98 transition">
+          <span class="text-lg">+</span> වෙනත් සේවාවක් / අමතර ගාස්තුවක් (Add Custom Service)
+        </button>
+      </div>
+    </section>
+
+    <!-- STEP 5: Summary, Preview & WhatsApp PDF Share -->
+    <section id="step-5" class="step-panel hidden space-y-4">
+      <!-- Selected Items Review List -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-bold text-[#1B5299]">තෝරාගත් අයිතම (Selected Items)</h2>
+          <span id="summary-count" class="text-xs font-bold bg-blue-100 text-[#1B5299] px-2.5 py-1 rounded-full">0 Items</span>
+        </div>
+
+        <div id="selected-items-list" class="divide-y divide-slate-100 text-sm"></div>
+
+        <div class="mt-3 pt-3 border-t-2 border-slate-200 flex items-center justify-between">
+          <span class="font-bold text-slate-700">මුළු එකතුව (Total Amount)</span>
+          <span id="summary-total-display" class="text-xl font-extrabold text-[#1B5299]">Rs. 0.00</span>
+        </div>
+      </div>
+
+      <!-- Primary Share & Download Actions -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+        <button type="button" id="btn-whatsapp-share" onclick="sharePdfOnWhatsApp()" class="w-full py-4 px-4 rounded-2xl bg-[#16a34a] hover:bg-[#15803d] text-white font-extrabold text-base shadow-md flex items-center justify-center gap-2.5 active:scale-98 transition">
+          <svg class="w-6 h-6 fill-current" viewBox="0 0 24 24"><path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.006c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86s.274.072.376-.043c.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.045.072.045.419-.1.824z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.625.846 5.059 2.284 7.034L.789 23.5l4.63-1.466A11.94 11.94 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 21.818a9.77 9.77 0 01-4.985-1.364l-.358-.213-3.711 1.175 1.196-3.614-.233-.371A9.775 9.775 0 012.182 12c0-5.414 4.404-9.818 9.818-9.818 5.414 0 9.818 4.404 9.818 9.818 0 5.414-4.404 9.818-9.818 9.818z"/></svg>
+          <span id="btn-share-text">WhatsApp හරහා PDF යවන්න (Share PDF)</span>
+        </button>
+
+        <div class="grid grid-cols-2 gap-3">
+          <button type="button" onclick="downloadPdfOnly()" class="py-3.5 px-3 rounded-xl bg-[#1B5299] hover:bg-blue-900 text-white font-bold text-sm flex items-center justify-center gap-1.5 active:scale-98 transition">
+            <span>📥</span> PDF බාගන්න (Download)
+          </button>
+          <button type="button" onclick="window.print()" class="py-3.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm flex items-center justify-center gap-1.5 active:scale-98 transition">
+            <span>🖨️</span> Print කරන්න
+          </button>
+        </div>
+      </div>
+
+      <!-- A4 Document Visual Preview -->
+      <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between mb-2 px-1">
+          <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">A4 Document Preview</span>
+          <span class="text-[11px] text-slate-400">Single Page A4</span>
+        </div>
+        <div id="preview-viewport" class="bg-slate-200/70 rounded-xl p-2 overflow-x-auto">
+          <div id="visible-preview-container" class="origin-top"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Sticky Bottom Navigation Bar -->
+  <footer class="fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 shadow-lg z-30">
+    <div class="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div>
+        <div class="text-[11px] font-semibold text-slate-500">මුළු එකතුව (Total)</div>
+        <div id="footer-total" class="text-lg sm:text-xl font-extrabold text-[#1B5299]">Rs. 0</div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button type="button" id="btn-prev" onclick="prevStep()" class="hidden px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm active:scale-95 transition">
+          ← ආපසු
+        </button>
+        <button type="button" id="btn-next" onclick="nextStep()" class="px-6 py-3 rounded-xl bg-[#1B5299] hover:bg-blue-900 text-white font-extrabold text-sm sm:text-base shadow active:scale-95 transition">
+          ඊළඟට (Next) →
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Off-screen exact 794x1122 A4 container for clean single-page PDF capture -->
+  <div id="pdf-render-sandbox">
+    <div id="document-preview" class="a4-sheet"></div>
+  </div>
+
+  <!-- MODAL 1: Price & Quantity Entry (No Default Prices) -->
+  <div id="price-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-start justify-between">
+        <div>
+          <span id="modal-category-badge" class="text-[11px] font-bold uppercase tracking-wider bg-blue-50 text-[#1B5299] px-2.5 py-0.5 rounded-full">Item</span>
+          <h3 id="modal-item-en" class="text-lg font-extrabold text-slate-900 mt-1">New Compressor</h3>
+          <p id="modal-item-si" class="text-sm font-medium text-slate-500">නව කොම්ප්‍රෙසරය</p>
+        </div>
+        <button type="button" onclick="closePriceModal()" class="w-9 h-9 rounded-full bg-slate-100 text-slate-600 font-bold flex items-center justify-center">✕</button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-3">
+        <div class="col-span-1">
+          <label class="block text-xs font-bold text-slate-600 mb-1">ප්‍රමාණය (Qty)</label>
+          <input type="text" id="modal-qty" value="1" class="w-full px-3 py-3 rounded-xl border-2 border-slate-200 text-center text-lg font-extrabold focus:outline-none focus:border-[#1B5299]" />
+        </div>
+        <div class="col-span-2">
+          <label class="block text-xs font-bold text-slate-600 mb-1">මුදල / ගාණ (Amount Rs.)</label>
+          <input type="number" inputmode="decimal" id="modal-price" placeholder="ගාණ ගහන්න..." class="w-full px-4 py-3 rounded-xl border-2 border-[#1B5299] text-right text-xl font-extrabold text-[#1B5299] focus:outline-none" />
+        </div>
+      </div>
+
+      <div class="flex gap-2 pt-1">
+        <button type="button" id="btn-remove-item" onclick="removeCurrentModalItem()" class="hidden px-4 py-3.5 rounded-xl bg-red-50 text-red-600 font-bold text-sm">
+          ඉවත් කරන්න
+        </button>
+        <button type="button" onclick="saveModalItem()" class="flex-1 py-3.5 px-4 rounded-xl bg-[#1B5299] hover:bg-blue-900 text-white font-extrabold text-base shadow">
+          ✓ ඇතුළත් කරන්න (Save)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Add Custom Item -->
+  <div id="custom-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-extrabold text-[#1B5299]">අලුත් අයිතමයක් (Custom Item)</h3>
+        <button type="button" onclick="closeCustomModal()" class="w-9 h-9 rounded-full bg-slate-100 text-slate-600 font-bold flex items-center justify-center">✕</button>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">විස්තරය (Description - English / Sinhala)</label>
+          <input type="text" id="custom-name" placeholder="උදා: Magnetic Clutch Coil / Belt" class="w-full px-4 py-3 rounded-xl border border-slate-300 text-base font-semibold focus:outline-none focus:ring-2 focus:ring-[#1B5299]" />
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div class="col-span-1">
+            <label class="block text-xs font-bold text-slate-700 mb-1">Qty</label>
+            <input type="text" id="custom-qty" value="1" class="w-full px-3 py-3 rounded-xl border border-slate-300 text-center text-base font-bold focus:outline-none focus:ring-2 focus:ring-[#1B5299]" />
+          </div>
+          <div class="col-span-2">
+            <label class="block text-xs font-bold text-slate-700 mb-1">මුදල (Amount Rs.)</label>
+            <input type="number" inputmode="decimal" id="custom-price" placeholder="0" class="w-full px-4 py-3 rounded-xl border-2 border-[#1B5299] text-right text-lg font-extrabold text-[#1B5299] focus:outline-none" />
+          </div>
+        </div>
+      </div>
+
+      <button type="button" onclick="saveCustomItem()" class="w-full py-3.5 px-4 rounded-xl bg-[#1B5299] text-white font-extrabold text-base shadow">
+        ✓ බිලට එකතු කරන්න (Add to Bill)
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Bundle Services Together -->
+  <div id="bundle-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-extrabold text-[#1B5299]">සේවා එකට එකතු කරන්න</h3>
+          <p class="text-xs text-slate-500">අවශ්‍ය සේවා ටික් කර මුළු සේවා ගාස්තුව දාන්න</p>
+        </div>
+        <button type="button" onclick="closeBundleModal()" class="w-9 h-9 rounded-full bg-slate-100 text-slate-600 font-bold flex items-center justify-center">✕</button>
+      </div>
+
+      <div id="bundle-checkboxes" class="space-y-2"></div>
+
+      <div>
+        <label class="block text-xs font-bold text-slate-700 mb-1">මුළු සේවා ගාස්තුව (Total Service Charge Rs.)</label>
+        <input type="number" inputmode="decimal" id="bundle-price" placeholder="උදා: 22000" class="w-full px-4 py-3 rounded-xl border-2 border-[#1B5299] text-right text-xl font-extrabold text-[#1B5299] focus:outline-none" />
+      </div>
+
+      <button type="button" onclick="saveBundleService()" class="w-full py-3.5 px-4 rounded-xl bg-[#1B5299] text-white font-extrabold text-base shadow">
+        ✓ සේවා එකතුව ඇතුළත් කරන්න
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast / Status Notification -->
+  <div id="toast-box" class="fixed top-20 inset-x-4 max-w-md mx-auto bg-slate-900 text-white text-xs sm:text-sm font-semibold px-4 py-3 rounded-2xl shadow-xl z-50 hidden text-center"></div>
+
+  <!-- Safety Confirmation Modal for Resetting Bill -->
+  <div id="reset-confirm-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl space-y-4 text-center">
+      <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-600 mx-auto flex items-center justify-center text-2xl font-bold">!</div>
+      <h3 class="text-lg font-extrabold text-slate-900">බිල්පත මකා අලුත් එකක් අරඹන්නද?</h3>
+      <p class="text-xs sm:text-sm text-slate-600">
+        දැනට ඇතුළත් කර ඇති සියලු විස්තර මැකී යනු ඇත. (Are you sure you want to clear the current bill and start a new one?)
+      </p>
+      <div class="flex gap-2 pt-1">
+        <button type="button" onclick="closeResetModal()" class="flex-1 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">
+          එපා (Cancel)
+        </button>
+        <button type="button" onclick="executeResetApp()" class="flex-1 py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm">
+          ඔව්, මකන්න (Clear)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PC Helper Modal when Desktop Browser cannot directly attach PDF to WhatsApp -->
+  <div id="pc-share-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl space-y-4 text-center">
+      <div class="w-12 h-12 rounded-full bg-green-100 text-green-700 mx-auto flex items-center justify-center text-2xl font-bold">✓</div>
+      <h3 class="text-lg font-extrabold text-slate-900">PDF File එක Download වුණා!</h3>
+      <p class="text-xs sm:text-sm text-slate-600">
+        පරිගණකයෙන් (PC) WhatsApp Web open කරලා, Downloads folder එකේ ඇති <strong id="pc-pdf-name" class="text-[#1B5299]"></strong> file එක ඇදලා (Drag & Drop) යවන්න. *(ජංගම දුරකථනයෙන් නම් කෙලින්ම WhatsApp attach වේ).*
+      </p>
+      <div class="flex gap-2">
+        <button type="button" onclick="closePcShareModal()" class="flex-1 py-3 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm">Close</button>
+        <a id="wa-web-link" href="https://web.whatsapp.com" target="_blank" onclick="closePcShareModal()" class="flex-1 py-3 rounded-xl bg-[#16a34a] text-white font-bold text-sm flex items-center justify-center">
+          Open WhatsApp Web
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CATALOG DATA (Bilingual English + Sinhala, No Default Prices)
+    // =========================================================================
+    const CATALOG = {
+      parts: [
+        { id: 'part_comp', en: 'New Compressor', si: 'නව කොම්ප්‍රෙසරය', defaultQty: '1' },
+        { id: 'part_cond', en: 'New Condenser', si: 'නව කන්ඩෙන්සරය', defaultQty: '1' },
+        { id: 'part_exp', en: 'Expansion Valve', si: 'එක්ස්පෑන්ෂන් වෑල්ව්', defaultQty: '1' },
+        { id: 'part_coil', en: 'Cooling Coil', si: 'කූලින් කොයිල්', defaultQty: '1' },
+        { id: 'part_drier', en: 'Receiver Drier / Filter', si: 'රিসিවර් ඩ්‍රයර් / ෆිල්ටරය', defaultQty: '1' },
+        { id: 'part_fan', en: 'Condenser / Radiator Fan', si: 'කන්ඩෙන්සර් ෆෑන්', defaultQty: '1' },
+        { id: 'part_switch', en: 'Pressure Switch / Sensor', si: 'ප්‍රෙෂර් ස්විච් / සෙන්සර්', defaultQty: '1' },
+        { id: 'part_hose', en: 'A/C Hose / Pipe', si: 'A/C හෝස් / බට', defaultQty: '1' }
+      ],
+      materials: [
+        { id: 'mat_gas', en: 'R134a Refrigerant Gas', si: 'R134a A/C ගෑස්', defaultQty: 'Lot' },
+        { id: 'mat_oil', en: 'PAG 46 Oil Recharge', si: 'PAG 46 කොම්ප්‍රෙසර් ඔයිල්', defaultQty: '1' },
+        { id: 'mat_flush', en: 'Flushing Liquid Can', si: 'සිස්ටම් ප්ලෂ් ලික්විඩ්', defaultQty: '1' },
+        { id: 'mat_oring', en: 'O-Rings Set', si: 'O-රින්ග්ස් සෙට්', defaultQty: 'Lot' },
+        { id: 'mat_valve_core', en: 'Charging Valve Cores', si: 'චාර්ජින් වෑල්ව් කෝර්', defaultQty: '2' },
+        { id: 'mat_insul', en: 'Insulation Tape / Sleeves', si: 'ඉන්සුලේෂන් ටේප්', defaultQty: 'Lot' }
+      ],
+      services: [
+        { id: 'srv_ri_all', en: 'Compressor, Condenser & Expansion Valve Removal & Installation', si: 'කොම්ප්‍රෙසර්, කන්ඩෙන්සර්, වෑල්ව් ගලවා සවි කිරීම', defaultQty: '-' },
+        { id: 'srv_n2', en: 'N2 Pressure Test', si: 'නයිට්‍රජන් ප්‍රෙෂර් පරීක්ෂාව', defaultQty: '-' },
+        { id: 'srv_vac', en: 'System Vacuuming', si: 'සිස්ටම් වැකියුම් කිරීම', defaultQty: '-' },
+        { id: 'srv_flush', en: 'System Flushing', si: 'සිස්ටම් ප්ලෂ් කිරීම', defaultQty: '-' },
+        { id: 'srv_dash', en: 'Dashboard Removal & Refitting', si: 'ඩෑෂ්බෝඩ් ගලවා සවි කිරීම', defaultQty: '-' },
+        { id: 'srv_elec', en: 'A/C Electrical & Wiring Repair', si: 'වයරින් සහ ඉලෙක්ට්‍රිකල් අලුත්වැඩියාව', defaultQty: '-' }
+      ]
+    };
+
+    const BUNDLE_OPTIONS = [
+      'Compressor, Condenser & Expansion Valve Removal & Installation',
+      'N2 Pressure Test',
+      'Vacuuming',
+      'System flushing',
+      '& any other service charges'
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE & STORAGE SAFETY
+    // =========================================================================
+    const STORAGE_KEY = 'sola_electro_tech_state_v1';
+    const COUNTER_KEY = 'sola_electro_tech_counters_v1';
+
+    let state = {
+      currentStep: 1,
+      docType: 'quotation', // 'quotation' | 'bill'
+      customer: '',
+      vno: '',
+      date: new Date().toISOString().split('T')[0],
+      refNo: 'QT-2026-001',
+      advance: 0,
+      selectedItems: [] // { id, category, en, si, qty, price }
+    };
+
+    let activeModalItem = null;
+    let activeCustomCategory = 'parts';
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getCounters() {
+      try {
+        const raw = localStorage.getItem(COUNTER_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return { qt: 1, inv: 1 };
+    }
+
+    function formatRefNo(type, num) {
+      const year = new Date().getFullYear();
+      const prefix = type === 'quotation' ? 'QT' : 'INV';
+      return `${prefix}-${year}-${String(num).padStart(3, '0')}`;
+    }
+
+    function saveStateToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('Local storage save skipped:', e);
+      }
+    }
+
+    function loadStateFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            state = { ...state, ...parsed };
+            return true;
+          }
+        }
+      } catch (e) {
+        console.warn('Local storage load skipped:', e);
+      }
+      return false;
+    }
+
+    // =========================================================================
+    // 3. INITIALIZATION & NAVIGATION
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      const restored = loadStateFromStorage();
+      if (!restored) {
+        const counters = getCounters();
+        state.refNo = formatRefNo(state.docType, counters.qt);
+      }
+      document.getElementById('input-customer').value = state.customer || '';
+      document.getElementById('input-vno').value = state.vno || '';
+      document.getElementById('input-date').value = state.date;
+      document.getElementById('input-refno').value = state.refNo;
+      document.getElementById('input-advance').value = state.advance > 0 ? state.advance : '';
+
+      setDocType(state.docType, true);
+      renderAllCatalogGrids();
+      renderBundleCheckboxes();
+      updateTotalsUI();
+      renderDocumentPreview();
+      if (state.currentStep > 1) {
+        goToStep(state.currentStep);
+      }
+    });
+
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      box.textContent = msg;
+      box.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => box.classList.add('hidden'), 3000);
+    }
+
+    function setDocType(type, skipSave = false) {
+      state.docType = type;
+      const btnQ = document.getElementById('btn-type-quotation');
+      const btnB = document.getElementById('btn-type-bill');
+      const badgeQ = document.getElementById('badge-quotation');
+      const badgeB = document.getElementById('badge-bill');
+      const advBox = document.getElementById('advance-box');
+      const counters = getCounters();
+
+      if (type === 'quotation') {
+        btnQ.className = 'p-4 rounded-2xl border-2 border-[#1B5299] bg-blue-50 text-left transition active:scale-98';
+        btnB.className = 'p-4 rounded-2xl border-2 border-slate-200 bg-white text-left transition active:scale-98';
+        badgeQ.className = 'w-5 h-5 rounded-full bg-[#1B5299] text-white text-xs flex items-center justify-center font-bold';
+        badgeB.className = 'w-5 h-5 rounded-full border border-slate-300 text-transparent text-xs flex items-center justify-center font-bold';
+        advBox.classList.add('hidden');
+        if (state.refNo.startsWith('INV-')) {
+          state.refNo = formatRefNo('quotation', counters.qt);
+          document.getElementById('input-refno').value = state.refNo;
+        }
+      } else {
+        btnB.className = 'p-4 rounded-2xl border-2 border-[#1B5299] bg-blue-50 text-left transition active:scale-98';
+        btnQ.className = 'p-4 rounded-2xl border-2 border-slate-200 bg-white text-left transition active:scale-98';
+        badgeB.className = 'w-5 h-5 rounded-full bg-[#1B5299] text-white text-xs flex items-center justify-center font-bold';
+        badgeQ.className = 'w-5 h-5 rounded-full border border-slate-300 text-transparent text-xs flex items-center justify-center font-bold';
+        advBox.classList.remove('hidden');
+        if (state.refNo.startsWith('QT-')) {
+          state.refNo = formatRefNo('bill', counters.inv);
+          document.getElementById('input-refno').value = state.refNo;
+        }
+      }
+      if (!skipSave) saveStateToStorage();
+      renderDocumentPreview();
+    }
+
+    function updateMeta() {
+      state.customer = document.getElementById('input-customer').value.trim();
+      state.vno = document.getElementById('input-vno').value.trim().toUpperCase();
+      state.date = document.getElementById('input-date').value;
+      state.refNo = document.getElementById('input-refno').value.trim();
+      const rawAdv = parseFloat(document.getElementById('input-advance').value);
+      state.advance = !isNaN(rawAdv) && rawAdv > 0 ? rawAdv : 0;
+      saveStateToStorage();
+      renderDocumentPreview();
+    }
+
+    function goToStep(step) {
+      state.currentStep = step;
+      saveStateToStorage();
+      document.querySelectorAll('.step-panel').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`step-${step}`).classList.remove('hidden');
+
+      document.querySelectorAll('.step-tab').forEach(tab => {
+        const s = parseInt(tab.getAttribute('data-step'), 10);
+        if (s === step) {
+          tab.className = 'step-tab py-1.5 px-1 rounded-lg text-[11px] sm:text-xs font-extrabold bg-white text-[#1B5299] shadow-xs transition';
+        } else {
+          tab.className = 'step-tab py-1.5 px-1 rounded-lg text-[11px] sm:text-xs font-semibold text-blue-100 hover:bg-blue-800/50 transition';
+        }
+      });
+
+      const btnPrev = document.getElementById('btn-prev');
+      const btnNext = document.getElementById('btn-next');
+      if (step === 1) {
+        btnPrev.classList.add('hidden');
+      } else {
+        btnPrev.classList.remove('hidden');
+      }
+
+      if (step === 5) {
+        btnNext.classList.add('hidden');
+        renderSelectedItemsSummary();
+        renderDocumentPreview();
+      } else {
+        btnNext.classList.remove('hidden');
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function nextStep() {
+      if (state.currentStep < 5) goToStep(state.currentStep + 1);
+    }
+
+    function prevStep() {
+      if (state.currentStep > 1) goToStep(state.currentStep - 1);
+    }
+
+    function confirmResetApp() {
+      const modal = document.getElementById('reset-confirm-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeResetModal() {
+      const modal = document.getElementById('reset-confirm-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function executeResetApp() {
+      closeResetModal();
+      // Increment sequence counter safely for the next bill/quotation
+      const counters = getCounters();
+      if (state.selectedItems.length > 0) {
+        if (state.docType === 'quotation') counters.qt += 1;
+        else counters.inv += 1;
+        try { localStorage.setItem(COUNTER_KEY, JSON.stringify(counters)); } catch (e) {}
+      }
+
+      state.selectedItems = [];
+      state.customer = '';
+      state.vno = '';
+      state.advance = 0;
+      state.date = new Date().toISOString().split('T')[0];
+      state.refNo = formatRefNo(state.docType, state.docType === 'quotation' ? counters.qt : counters.inv);
+
+      document.getElementById('input-customer').value = '';
+      document.getElementById('input-vno').value = '';
+      document.getElementById('input-date').value = state.date;
+      document.getElementById('input-refno').value = state.refNo;
+      document.getElementById('input-advance').value = '';
+
+      saveStateToStorage();
+      renderAllCatalogGrids();
+      updateTotalsUI();
+      goToStep(1);
+      showToast('නව බිල්පතක් සඳහා සූදානම් (Cleared)');
+    }
+
+    // =========================================================================
+    // 4. CATALOG CARDS & NO-DEFAULT-PRICE MODAL LOGIC
+    // =========================================================================
+    function renderAllCatalogGrids() {
+      ['parts', 'materials', 'services'].forEach(cat => {
+        const container = document.getElementById(`grid-${cat}`);
+        container.innerHTML = CATALOG[cat].map(item => {
+          const existing = state.selectedItems.find(x => x.id === item.id);
+          const isSelected = Boolean(existing);
+          return `
+            <button type="button" onclick="openPriceModal('${cat}', '${item.id}')"
+              class="p-3.5 rounded-2xl border-2 text-left transition active:scale-97 flex flex-col justify-between min-h-[96px] ${
+                isSelected
+                  ? 'border-[#1B5299] bg-blue-50/90 shadow-xs'
+                  : 'border-slate-200 bg-slate-50/50 hover:border-blue-300'
+              }">
+              <div>
+                <div class="flex items-start justify-between gap-1">
+                  <span class="font-bold text-xs sm:text-sm text-slate-900 leading-snug">${item.en}</span>
+                  ${isSelected ? '<span class="shrink-0 w-5 h-5 rounded-full bg-[#1B5299] text-white text-[11px] flex items-center justify-center font-bold">✓</span>' : ''}
+                </div>
+                <div class="text-[11px] text-slate-500 mt-0.5 leading-tight">${item.si}</div>
+              </div>
+              <div class="mt-2 pt-1.5 border-t border-slate-200/70 flex items-center justify-between">
+                ${
+                  isSelected
+                    ? `<span class="text-xs font-extrabold text-[#1B5299]">Rs. ${formatMoney(existing.price)}</span>
+                       <span class="text-[10px] font-bold bg-white px-1.5 py-0.5 rounded border border-blue-200 text-slate-600">Qty: ${existing.qty}</span>`
+                    : `<span class="text-[11px] font-semibold text-slate-400">Tap කර ගාණ දාන්න</span>`
+                }
+              </div>
+            </button>
+          `;
+        }).join('');
+      });
+    }
+
+    function openPriceModal(category, itemId) {
+      const catItem = CATALOG[category].find(i => i.id === itemId);
+      if (!catItem) return;
+      const existing = state.selectedItems.find(x => x.id === itemId);
+
+      activeModalItem = { ...catItem, category };
+      document.getElementById('modal-category-badge').textContent =
+        category === 'parts' ? 'New Part' : category === 'materials' ? 'Material / Gas' : 'Service';
+      document.getElementById('modal-item-en').textContent = catItem.en;
+      document.getElementById('modal-item-si').textContent = catItem.si;
+      document.getElementById('modal-qty').value = existing ? existing.qty : catItem.defaultQty;
+      document.getElementById('modal-price').value = existing ? existing.price : '';
+
+      const btnRemove = document.getElementById('btn-remove-item');
+      if (existing) {
+        btnRemove.classList.remove('hidden');
+      } else {
+        btnRemove.classList.add('hidden');
+      }
+
+      const modal = document.getElementById('price-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => document.getElementById('modal-price').focus(), 80);
+    }
+
+    function closePriceModal() {
+      const modal = document.getElementById('price-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      activeModalItem = null;
+    }
+
+    function saveModalItem() {
+      if (!activeModalItem) return;
+      const qty = document.getElementById('modal-qty').value.trim() || '1';
+      const priceVal = parseFloat(document.getElementById('modal-price').value);
+      if (isNaN(priceVal) || priceVal < 0) {
+        showToast('කරුණාකර නිවැරදි මුදලක් (Amount) ඇතුළත් කරන්න');
+        return;
+      }
+
+      const idx = state.selectedItems.findIndex(x => x.id === activeModalItem.id);
+      const entry = {
+        id: activeModalItem.id,
+        category: activeModalItem.category,
+        en: activeModalItem.en,
+        si: activeModalItem.si,
+        qty,
+        price: priceVal
+      };
+
+      if (idx >= 0) {
+        state.selectedItems[idx] = entry;
+      } else {
+        state.selectedItems.push(entry);
+      }
+
+      saveStateToStorage();
+      closePriceModal();
+      renderAllCatalogGrids();
+      updateTotalsUI();
+      renderDocumentPreview();
+      showToast(`${entry.en} - Rs. ${formatMoney(priceVal)} එකතු විය`);
+    }
+
+    function removeCurrentModalItem() {
+      if (!activeModalItem) return;
+      state.selectedItems = state.selectedItems.filter(x => x.id !== activeModalItem.id);
+      saveStateToStorage();
+      closePriceModal();
+      renderAllCatalogGrids();
+      updateTotalsUI();
+      renderDocumentPreview();
+      showToast('අයිතමය ඉවත් කරන ලදී');
+    }
+
+    // Custom Item Modal
+    function openCustomItemModal(category) {
+      activeCustomCategory = category;
+      document.getElementById('custom-name').value = '';
+      document.getElementById('custom-qty').value = '1';
+      document.getElementById('custom-price').value = '';
+      const modal = document.getElementById('custom-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => document.getElementById('custom-name').focus(), 80);
+    }
+
+    function closeCustomModal() {
+      const modal = document.getElementById('custom-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function saveCustomItem() {
+      const name = document.getElementById('custom-name').value.trim();
+      const qty = document.getElementById('custom-qty').value.trim() || '1';
+      const priceVal = parseFloat(document.getElementById('custom-price').value);
+
+      if (!name) {
+        showToast('අයිතමයේ නම (Description) ඇතුළත් කරන්න');
+        return;
+      }
+      if (isNaN(priceVal) || priceVal < 0) {
+        showToast('නිවැරදි මුදලක් (Amount) ඇතුළත් කරන්න');
+        return;
+      }
+
+      state.selectedItems.push({
+        id: 'custom_' + Date.now(),
+        category: activeCustomCategory,
+        en: name,
+        si: 'Custom Item',
+        qty,
+        price: priceVal
+      });
+
+      saveStateToStorage();
+      closeCustomModal();
+      updateTotalsUI();
+      renderDocumentPreview();
+      showToast(`${name} එකතු කරන ලදී`);
+    }
+
+    // Bundle Services Modal
+    function renderBundleCheckboxes() {
+      const box = document.getElementById('bundle-checkboxes');
+      box.innerHTML = BUNDLE_OPTIONS.map((opt, idx) => `
+        <label class="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+          <input type="checkbox" value="${opt}" ${idx < 4 ? 'checked' : ''} class="bundle-chk w-5 h-5 accent-[#1B5299] rounded" />
+          <span class="text-xs sm:text-sm font-semibold text-slate-800">${opt}</span>
+        </label>
+      `).join('');
+    }
+
+    function openBundleModal() {
+      const existing = state.selectedItems.find(x => x.id === 'bundle_srv');
+      document.getElementById('bundle-price').value = existing ? existing.price : '';
+      const modal = document.getElementById('bundle-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => document.getElementById('bundle-price').focus(), 80);
+    }
+
+    function closeBundleModal() {
+      const modal = document.getElementById('bundle-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function saveBundleService() {
+      const checked = Array.from(document.querySelectorAll('.bundle-chk:checked')).map(c => c.value);
+      const priceVal = parseFloat(document.getElementById('bundle-price').value);
+
+      if (checked.length === 0) {
+        showToast('අවම වශයෙන් එක් සේවාවක්වත් තෝරන්න');
+        return;
+      }
+      if (isNaN(priceVal) || priceVal < 0) {
+        showToast('මුළු සේවා ගාස්තුව ඇතුළත් කරන්න');
+        return;
+      }
+
+      // Join cleanly like the user's preferred description format
+      let combinedDesc = '';
+      if (checked.includes('& any other service charges')) {
+        const mainParts = checked.filter(x => x !== '& any other service charges');
+        combinedDesc = mainParts.join(', ') + ' & any other service charges';
+      } else {
+        combinedDesc = checked.join(', ');
+      }
+
+      const idx = state.selectedItems.findIndex(x => x.id === 'bundle_srv');
+      const entry = {
+        id: 'bundle_srv',
+        category: 'services',
+        en: combinedDesc,
+        si: 'සියලු සේවා එකතුව',
+        qty: '-',
+        price: priceVal
+      };
+
+      if (idx >= 0) {
+        state.selectedItems[idx] = entry;
+      } else {
+        state.selectedItems.push(entry);
+      }
+
+      saveStateToStorage();
+      closeBundleModal();
+      updateTotalsUI();
+      renderDocumentPreview();
+      showToast('සේවා එකතුව බිලට ඇතුළත් විය');
+    }
+
+    // =========================================================================
+    // 5. TOTALS & STEP 5 REVIEW LIST
+    // =========================================================================
+    function getGrandTotal() {
+      return state.selectedItems.reduce((sum, item) => sum + (Number(item.price) || 0), 0);
+    }
+
+    function formatMoney(num) {
+      return Number(num || 0).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    function formatWholeRs(num) {
+      return Math.floor(Number(num || 0)).toLocaleString('en-US');
+    }
+
+    function formatCts(num) {
+      const cents = Math.round((Number(num || 0) % 1) * 100);
+      return cents.toString().padStart(2, '0');
+    }
+
+    function formatDisplayDate(isoDate) {
+      if (!isoDate) return '....................';
+      const parts = isoDate.split('-');
+      if (parts.length !== 3) return isoDate;
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+
+    function updateTotalsUI() {
+      const total = getGrandTotal();
+      document.getElementById('footer-total').textContent = `Rs. ${formatMoney(total)}`;
+      document.getElementById('summary-total-display').textContent = `Rs. ${formatMoney(total)}`;
+      document.getElementById('summary-count').textContent = `${state.selectedItems.length} Items`;
+    }
+
+    function renderSelectedItemsSummary() {
+      const list = document.getElementById('selected-items-list');
+      if (state.selectedItems.length === 0) {
+        list.innerHTML = `<div class="py-6 text-center text-slate-400 text-xs">තවම කිසිදු අයිතමයක් තෝරා නැත. පෙර පියවර වලට ගොස් අයිතම තෝරන්න.</div>`;
+        return;
+      }
+
+      list.innerHTML = state.selectedItems.map((item, idx) => `
+        <div class="py-2.5 flex items-center justify-between gap-2">
+          <div class="flex-1 min-w-0">
+            <div class="font-bold text-slate-800 text-xs sm:text-sm leading-snug">${idx + 1}. ${escapeHtml(item.en)}</div>
+            <div class="text-[11px] text-slate-500">Qty: ${escapeHtml(item.qty)}</div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="font-extrabold text-[#1B5299] text-sm">Rs. ${formatMoney(item.price)}</span>
+            <button type="button" onclick="deleteSelectedItem(${idx})" class="w-7 h-7 rounded-lg bg-red-50 text-red-600 font-bold text-xs flex items-center justify-center">✕</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function deleteSelectedItem(index) {
+      state.selectedItems.splice(index, 1);
+      saveStateToStorage();
+      renderAllCatalogGrids();
+      renderSelectedItemsSummary();
+      updateTotalsUI();
+      renderDocumentPreview();
+    }
+
+    // =========================================================================
+    // 6. A4 DOCUMENT HTML GENERATOR (Quotation & Sales Memo Formats)
+    // =========================================================================
+    function buildA4Html() {
+      const total = getGrandTotal();
+      const customerText = state.customer ? escapeHtml(state.customer) : '..................................................................................';
+      const vnoText = state.vno ? escapeHtml(state.vno) : '........................';
+      const refNoText = escapeHtml(state.refNo);
+      const dateText = formatDisplayDate(state.date);
+
+      if (state.docType === 'quotation') {
+        // Standard Professional Quotation Layout (SOLA ELECTRO TECH)
+        const rowsHtml = state.selectedItems.length > 0
+          ? state.selectedItems.map((item, i) => `
+              <tr style="background:${i % 2 === 1 ? '#F7FAFD' : '#FFFFFF'};">
+                <td style="border:1px solid #B8C9DE; padding:8px 6px; text-align:center; font-size:12px;">${i + 1}</td>
+                <td style="border:1px solid #B8C9DE; padding:8px 10px; text-align:left; font-size:12.5px; line-height:1.35;">${escapeHtml(item.en)}</td>
+                <td style="border:1px solid #B8C9DE; padding:8px 6px; text-align:center; font-size:12px;">${escapeHtml(item.qty)}</td>
+                <td style="border:1px solid #B8C9DE; padding:8px 10px; text-align:right; font-size:12.5px; font-weight:700;">${formatMoney(item.price)}</td>
+              </tr>
+            `).join('')
+          : `<tr><td colspan="4" style="border:1px solid #B8C9DE; padding:24px; text-align:center; color:#94a3b8; font-size:12px;">No items selected yet</td></tr>`;
+
+        return `
+          <div style="font-family:Arial, sans-serif; color:#1E242B; height:100%; display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+              <!-- Split Top Header -->
+              <table style="width:100%; border-collapse:collapse; border-bottom:3px solid #1B5299; padding-bottom:10px; margin-bottom:14px;">
+                <tr>
+                  <td style="vertical-align:top; padding-bottom:10px;">
+                    <div style="font-family:Georgia, serif; font-size:25px; font-weight:bold; color:#1B5299; letter-spacing:0.5px;">SOLA ELECTRO TECH</div>
+                    <div style="font-size:10px; font-weight:bold; color:#526071; margin-top:2px;">REPAIR OF AUTO A/C, REFRIGERATORS &amp; ALL KINDS OF ELECTRICAL EQUIPMENTS</div>
+                    <div style="font-size:11.5px; color:#1E242B; margin-top:6px;">No. 67, Pallegama, Nawalapitiya.</div>
+                    <div style="font-size:11.5px; color:#1E242B; margin-top:2px;">Tel: 0777852741 / 0718314533</div>
+                  </td>
+                  <td style="vertical-align:top; text-align:right; padding-bottom:10px;">
+                    <div style="font-size:22px; font-weight:bold; color:#1B5299; letter-spacing:1px;">QUOTATION</div>
+                    <div style="font-size:11px; color:#526071; margin-top:6px;"><strong>Quotation No:</strong> <span style="color:#1E242B;">${refNoText}</span></div>
+                    <div style="font-size:11px; color:#526071; margin-top:3px;"><strong>Date:</strong> <span style="color:#1E242B;">${dateText}</span></div>
+                    <div style="font-size:11px; color:#526071; margin-top:3px;"><strong>Validity:</strong> <span style="color:#1E242B;">14 Days</span></div>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Customer & Vehicle Box -->
+              <table style="width:100%; border-collapse:collapse; margin-bottom:14px; background:#F7FAFD;">
+                <tr>
+                  <td style="width:60%; border:1px solid #B8C9DE; padding:10px 12px; vertical-align:top;">
+                    <div style="font-size:10px; font-weight:bold; color:#1B5299; margin-bottom:4px;">QUOTATION FOR:</div>
+                    <div style="font-size:14px; font-weight:bold; color:#111827;">${customerText}</div>
+                  </td>
+                  <td style="width:40%; border:1px solid #B8C9DE; padding:10px 12px; vertical-align:top;">
+                    <div style="font-size:10px; font-weight:bold; color:#1B5299; margin-bottom:4px;">VEHICLE / JOB DETAILS:</div>
+                    <div style="font-size:13px; font-weight:bold; color:#111827;">Vehicle No: ${vnoText}</div>
+                    <div style="font-size:11px; color:#526071; margin-top:3px;">Job: Auto A/C System Repair &amp; Service</div>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Main Quotation Table -->
+              <table style="width:100%; border-collapse:collapse;">
+                <thead>
+                  <tr style="background:#1B5299; color:#FFFFFF;">
+                    <th style="border:1px solid #1B5299; padding:9px 6px; width:42px; text-align:center; font-size:11.5px;">#</th>
+                    <th style="border:1px solid #1B5299; padding:9px 10px; text-align:left; font-size:11.5px;">Description of Parts &amp; Services</th>
+                    <th style="border:1px solid #1B5299; padding:9px 6px; width:64px; text-align:center; font-size:11.5px;">Qty</th>
+                    <th style="border:1px solid #1B5299; padding:9px 10px; width:135px; text-align:right; font-size:11.5px;">Amount (Rs.)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${rowsHtml}
+                  <tr style="background:#EEF4FB;">
+                    <td colspan="3" style="border:1px solid #1B5299; border-top:2px solid #1B5299; padding:10px 12px; text-align:right; font-size:13px; font-weight:bold; color:#1B5299;">
+                      TOTAL ESTIMATED AMOUNT (LKR)
+                    </td>
+                    <td style="border:1px solid #1B5299; border-top:2px solid #1B5299; padding:10px 10px; text-align:right; font-size:15px; font-weight:bold; color:#1B5299;">
+                      ${formatMoney(total)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <!-- Terms & Conditions -->
+              <div style="margin-top:16px;">
+                <div style="font-size:11px; font-weight:bold; color:#1B5299; margin-bottom:4px;">Terms &amp; Conditions:</div>
+                <div style="font-size:10px; color:#526071; line-height:1.45;">
+                  1. Validity: This quotation is valid for 14 days from the date of issue (spare part prices are subject to market availability).<br/>
+                  2. Scope of Work: Quoted charges cover only the parts and services listed above. Any hidden faults discovered after dismantling will be notified for prior approval.<br/>
+                  3. Payment Terms: Advance payment may be required for purchasing major spare parts; balance payable upon completion and testing.
+                </div>
+              </div>
+            </div>
+
+            <!-- Bottom Signatures -->
+            <table style="width:100%; border-collapse:collapse; margin-top:24px;">
+              <tr>
+                <td style="width:50%; vertical-align:bottom; font-size:11px; color:#1B5299;">
+                  <div>.................................................................</div>
+                  <div style="font-weight:bold; margin-top:3px;">Prepared &amp; Authorized By</div>
+                  <div style="font-size:10px; color:#526071;">SOLA ELECTRO TECH</div>
+                </td>
+                <td style="width:50%; text-align:right; vertical-align:bottom; font-size:11px; color:#1B5299;">
+                  <div>.................................................................</div>
+                  <div style="font-weight:bold; margin-top:3px;">Customer Acceptance &amp; Signature</div>
+                  <div style="font-size:10px; color:#526071;">Stamp &amp; Date</div>
+                </td>
+              </tr>
+            </table>
+          </div>
+        `;
+      } else {
+        // Classic SOLA ELECTRO TECH Sales Memo / Final Bill Format (No outer border)
+        const minRows = 12;
+        const blankCount = Math.max(0, minRows - state.selectedItems.length);
+        const itemRows = state.selectedItems.map(item => `
+          <tr style="height:32px;">
+            <td style="border:1px solid #1B5299; padding:5px 6px; text-align:center; font-size:12px;">${escapeHtml(item.qty)}</td>
+            <td style="border:1px solid #1B5299; padding:5px 10px; text-align:left; font-size:12.5px;">${escapeHtml(item.en)}</td>
+            <td style="border:1px solid #1B5299; padding:5px 8px; text-align:right; font-size:12.5px; font-weight:600;">${formatWholeRs(item.price)}</td>
+            <td style="border:1px solid #1B5299; padding:5px 4px; text-align:center; font-size:12px;">${formatCts(item.price)}</td>
+          </tr>
+        `).join('');
+
+        const blankRows = Array.from({ length: blankCount }).map(() => `
+          <tr style="height:30px;">
+            <td style="border:1px solid #1B5299;">&nbsp;</td>
+            <td style="border:1px solid #1B5299;">&nbsp;</td>
+            <td style="border:1px solid #1B5299;">&nbsp;</td>
+            <td style="border:1px solid #1B5299;">&nbsp;</td>
+          </tr>
+        `).join('');
+
+        const adv = Number(state.advance) || 0;
+        const bal = adv > 0 ? Math.max(0, total - adv) : 0;
+
+        return `
+          <div style="font-family:Arial, sans-serif; color:#111827; height:100%; display:flex; flex-direction:column; justify-content:space-between;">
+            <div>
+              <div style="font-size:10.5px; font-weight:bold; color:#1B5299;">SALES MEMO &bull; ${refNoText}</div>
+              <div style="text-align:center; font-family:Georgia, serif; font-size:28px; font-weight:bold; color:#1B5299; margin-top:2px;">SOLA ELECTRO TECH</div>
+              <div style="text-align:center; font-size:10.5px; font-weight:bold; color:#1B5299; margin-top:2px; margin-bottom:10px;">
+                REPAIR OF AUTO A/C, REFRIGERATORS &amp; ALL KINDS OF ELECTRICAL EQUIPMENTS
+              </div>
+
+              <table style="width:100%; border-collapse:collapse; margin-bottom:10px; font-size:12px; font-weight:bold; color:#1B5299;">
+                <tr>
+                  <td style="text-align:left;">Tel : 0777852741, 0718314533</td>
+                  <td style="text-align:right;">No. 67, Pallegama, Nawalapitiya.</td>
+                </tr>
+              </table>
+
+              <table style="width:100%; border-collapse:collapse; margin-bottom:12px; font-size:12px; color:#1B5299;">
+                <tr>
+                  <td style="width:68%; padding-bottom:6px; border-bottom:1px dotted #1B5299;">
+                    <strong>Ms :</strong> <span style="color:#111827; font-weight:bold; margin-left:6px;">${escapeHtml(state.customer)}</span>
+                  </td>
+                  <td style="width:32%; text-align:right; padding-bottom:6px; border-bottom:1px dotted #1B5299;">
+                    <strong>Date :</strong> <span style="color:#111827; font-weight:bold; margin-left:4px;">${dateText}</span>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding-top:8px; border-bottom:1px dotted #1B5299;">&nbsp;</td>
+                  <td style="text-align:right; padding-top:8px; border-bottom:1px dotted #1B5299;">
+                    <strong>V.No :</strong> <span style="color:#111827; font-weight:bold; margin-left:4px;">${escapeHtml(state.vno)}</span>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Main Receipt Grid -->
+              <table style="width:100%; border-collapse:collapse;">
+                <thead>
+                  <tr style="background:#EEF4FB; color:#1B5299;">
+                    <th style="border:1.5px solid #1B5299; padding:7px 4px; width:56px; text-align:center; font-size:12px;">Qty</th>
+                    <th style="border:1.5px solid #1B5299; padding:7px 8px; text-align:center; font-size:12px;">Description</th>
+                    <th style="border:1.5px solid #1B5299; padding:5px 6px; width:115px; text-align:center; font-size:11.5px;">Amount<br/>Rs.</th>
+                    <th style="border:1.5px solid #1B5299; padding:7px 4px; width:46px; text-align:center; font-size:12px;">Cts.</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${itemRows}
+                  ${blankRows}
+                  <tr style="height:34px;">
+                    <td style="border:1.5px solid #1B5299;">&nbsp;</td>
+                    <td style="border:1.5px solid #1B5299; padding:6px 12px; text-align:right; font-weight:bold; color:#1B5299; font-size:12.5px;">Total</td>
+                    <td style="border:1.5px solid #1B5299; padding:6px 8px; text-align:right; font-weight:bold; font-size:13.5px;">${formatWholeRs(total)}</td>
+                    <td style="border:1.5px solid #1B5299; padding:6px 4px; text-align:center; font-weight:bold; font-size:13px;">${formatCts(total)}</td>
+                  </tr>
+                  <tr style="height:32px;">
+                    <td style="border:1.5px solid #1B5299;">&nbsp;</td>
+                    <td style="border:1.5px solid #1B5299; padding:6px 12px; text-align:right; font-weight:bold; color:#1B5299; font-size:12.5px;">Advance</td>
+                    <td style="border:1.5px solid #1B5299; padding:6px 8px; text-align:right; font-weight:bold; font-size:13px;">${adv > 0 ? formatWholeRs(adv) : ''}</td>
+                    <td style="border:1.5px solid #1B5299; padding:6px 4px; text-align:center; font-weight:bold; font-size:12.5px;">${adv > 0 ? formatCts(adv) : ''}</td>
+                  </tr>
+                  <tr style="height:32px;">
+                    <td style="border:1.5px solid #1B5299;">&nbsp;</td>
+                    <td style="border:1.5px solid #1B5299; padding:6px 12px; text-align:right; font-weight:bold; color:#1B5299; font-size:12.5px;">Balance</td>
+                    <td style="border:1.5px solid #1B5299; padding:6px 8px; text-align:right; font-weight:bold; font-size:13px;">${adv > 0 ? formatWholeRs(bal) : ''}</td>
+                    <td style="border:1.5px solid #1B5299; padding:6px 4px; text-align:center; font-weight:bold; font-size:12.5px;">${adv > 0 ? formatCts(bal) : ''}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Footer Signatures -->
+            <table style="width:100%; border-collapse:collapse; margin-top:22px; font-size:11.5px; color:#1B5299;">
+              <tr>
+                <td style="text-align:left;">Customer Signature : ...........................................</td>
+                <td style="text-align:right;">Authorized Signature : ...........................................</td>
+              </tr>
+            </table>
+          </div>
+        `;
+      }
+    }
+
+    function renderDocumentPreview() {
+      const html = buildA4Html();
+      // 1. Update hidden exact 794x1122 sandbox for crisp single-page PDF generation
+      document.getElementById('document-preview').innerHTML = html;
+
+      // 2. Update visible scaled preview inside Step 5 so mobile users see the full sheet without horizontal clipping
+      const visibleContainer = document.getElementById('visible-preview-container');
+      if (visibleContainer) {
+        visibleContainer.innerHTML = `<div class="a4-sheet shadow-md rounded-sm">${html}</div>`;
+        scaleVisiblePreview();
+      }
+    }
+
+    function scaleVisiblePreview() {
+      const viewport = document.getElementById('preview-viewport');
+      const container = document.getElementById('visible-preview-container');
+      if (!viewport || !container) return;
+      const availableWidth = viewport.clientWidth - 16;
+      const scale = Math.min(1, availableWidth / 794);
+      container.style.transform = `scale(${scale})`;
+      container.style.width = '794px';
+      container.style.height = `${1122 * scale}px`;
+    }
+
+    window.addEventListener('resize', scaleVisiblePreview);
+
+    // =========================================================================
+    // 7. REAL SINGLE-PAGE A4 PDF GENERATION & WHATSAPP SHARING
+    // =========================================================================
+    function getPdfFilename() {
+      const prefix = state.docType === 'quotation' ? 'Quotation' : 'Bill';
+      const vnoClean = (state.vno || state.customer || 'SOLA').replace(/[^a-zA-Z0-9_-]/g, '_');
+      return `Sola_Electro_Tech_${prefix}_${vnoClean}.pdf`;
+    }
+
+    async function createPdfBlob() {
+      renderDocumentPreview();
+      const element = document.getElementById('document-preview');
+      const opt = {
+        margin: 0,
+        filename: getPdfFilename(),
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: {
+          scale: 2,
+          useCORS: true,
+          backgroundColor: '#ffffff',
+          width: 794,
+          height: 1122,
+          windowWidth: 794,
+          windowHeight: 1122,
+          scrollX: 0,
+          scrollY: 0,
+          x: 0,
+          y: 0
+        },
+        jsPDF: {
+          unit: 'px',
+          format: [794, 1123],
+          orientation: 'portrait',
+          hotfixes: ['px_scaling']
+        }
+      };
+      return await html2pdf().set(opt).from(element).outputPdf('blob');
+    }
+
+    function setShareLoading(isLoading) {
+      const btn = document.getElementById('btn-whatsapp-share');
+      const txt = document.getElementById('btn-share-text');
+      btn.disabled = isLoading;
+      txt.textContent = isLoading
+        ? 'PDF සකසමින් පවතී... (Generating PDF...)'
+        : 'WhatsApp හරහා PDF යවන්න (Share PDF)';
+    }
+
+    async function downloadPdfOnly() {
+      try {
+        showToast('PDF file එක සකසමින් පවතී...');
+        const blob = await createPdfBlob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = getPdfFilename();
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        showToast('PDF file එක Download විය!');
+      } catch (err) {
+        console.error(err);
+        showToast('PDF සැකසීමේ දෝෂයක්. Print button එක භාවිතා කරන්න.');
+      }
+    }
+
+    async function sharePdfOnWhatsApp() {
+      setShareLoading(true);
+      try {
+        const blob = await createPdfBlob();
+        const filename = getPdfFilename();
+        const pdfFile = new File([blob], filename, { type: 'application/pdf' });
+
+        // Mobile devices supporting Web Share Level 2 file sharing
+        if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+          await navigator.share({
+            files: [pdfFile],
+            title: `SOLA ELECTRO TECH - ${state.docType === 'quotation' ? 'Quotation' : 'Bill'}`,
+            text: `SOLA ELECTRO TECH - ${state.docType === 'quotation' ? 'Estimate/Quotation' : 'Final Bill'} (${state.vno || state.customer || ''})`
+          });
+          showToast('WhatsApp හරහා PDF යවන ලදී!');
+        } else {
+          // Desktop / PC fallback: download the PDF and open WhatsApp Web helper
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+          document.getElementById('pc-pdf-name').textContent = filename;
+          const modal = document.getElementById('pc-share-modal');
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+        }
+      } catch (err) {
+        if (err && err.name !== 'AbortError') {
+          console.error(err);
+          await downloadPdfOnly();
+        }
+      } finally {
+        setShareLoading(false);
+      }
+    }
+
+    function closePcShareModal() {
+      const modal = document.getElementById('pc-share-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+  </script>
+</body>
+</html>
